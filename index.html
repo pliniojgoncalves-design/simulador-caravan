@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Caravan - Cockpit Training</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #020617;
+            color: white;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Estilo das berimbela/listras */
+        .stripe {
+            height: 6px;
+            background-color: #fbbf24;
+            width: 100%;
+            border-radius: 2px;
+            box-shadow: 0 0 5px rgba(251, 191, 36, 0.5);
+        }
+
+        .checklist-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .checklist-scroll::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 10px;
+        }
+
+        /* Alvo pulsante do modo treino */
+        .hotspot-target {
+            animation: pulse-blue 2s infinite;
+        }
+
+        @keyframes pulse-blue {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); border-color: rgba(255,255,255,1); }
+            70% { box-shadow: 0 0 0 20px rgba(59, 130, 246, 0); border-color: rgba(255,255,255,0.5); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); border-color: rgba(255,255,255,1); }
+        }
+
+        /* Animação do braço do copiloto */
+        #hand-anim {
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Flash de clique no modo calibração */
+        .click-flash {
+            animation: flash-out 0.8s ease-out forwards;
+            pointer-events: none;
+        }
+
+        @keyframes flash-out {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; border-width: 4px; }
+            100% { transform: translate(-50%, -50%) scale(2); opacity: 0; border-width: 1px; }
+        }
+
+        /* O Wrapper garante que as porcentagens sejam relativas à imagem real */
+        #imageWrapper {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        .panel-container { cursor: default; }
+        .recording-cursor { cursor: crosshair !important; }
+        
+        .btn-action {
+            transition: all 0.2s;
+            text-transform: uppercase;
+            font-weight: 900;
+            letter-spacing: 0.05em;
+        }
+        .btn-action:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+    <div id="app" class="flex flex-col h-screen">
+        <!-- Conteúdo injetado via script -->
+    </div>
+
+    <script>
+        // CONFIGURAÇÃO DOS ESTÁGIOS COM AS COORDENADAS GRAVADAS PELO PROGRAMADOR
+        const STAGES_CONFIG = [
+            {
+                "title": "Cockpit Inspection",
+                "silentNotice": "REALIZAR SILENT CHECKLIST: Cockpit Inspection",
+                "items": [
+                    { "id": "c1", "label": "CONTROL LOCK", "status": "REMOVE", "coords": { "x": 36.1, "y": 62.4 } },
+                    { "id": "c2", "label": "YOKE", "status": "FULL AFTERWARD", "coords": { "x": 34.3, "y": 63.1 } },
+                    { "id": "c3", "label": "ALL SWITCHES (P1)", "status": "OFF (PITOT/STALL)", "coords": { "x": 28.5, "y": 31.3 } },
+                    { "id": "c4", "label": "ALL SWITCHES (P2)", "status": "OFF (OUTROS)", "coords": { "x": 10.4, "y": 73.8 } },
+                    { "id": "c5", "label": "CIRCUIT BREAKERS (P1)", "status": "IN", "coords": { "x": 29.9, "y": 44.6 } },
+                    { "id": "c6", "label": "CIRCUIT BREAKERS (P2)", "status": "IN", "coords": { "x": 18.5, "y": 75.8 } },
+                    { "id": "c7", "label": "ALT STATIC AIR", "status": "OFF", "coords": { "x": 25.9, "y": 51.4 } },
+                    { "id": "c8", "label": "INERTIAL SEPARATOR", "status": "NORMAL", "coords": { "x": 48.6, "y": 45.6 } },
+                    { "id": "c9", "label": "TRIMS (ELEVATOR)", "status": "SET", "coords": { "x": 48.4, "y": 60.2 } },
+                    { "id": "c10", "label": "TRIMS (AILERON)", "status": "SET", "coords": { "x": 54.2, "y": 72.8 } },
+                    { "id": "c11", "label": "TRIMS (RUDDER)", "status": "SET", "coords": { "x": 56.0, "y": 76.7 } },
+                    { "id": "c12", "label": "FUEL SHUTOFF", "status": "PUSH IN", "coords": { "x": 59.7, "y": 71.5 } },
+                    { "id": "c13", "label": "CABIN HEAT FIREWALL", "status": "PUSH IN", "coords": { "x": 58.3, "y": 85.2 } },
+                    { "id": "c14", "label": "EMERGENCY PWR LEVER", "status": "NORMAL", "coords": { "x": 51.6, "y": 64.4 } },
+                    { "id": "c15", "label": "PROP. CONTROL LEVER", "status": "FULL FORWARD", "coords": { "x": 56.0, "y": 61.5 } },
+                    { "id": "c16", "label": "AIR CONDITIONING", "status": "OFF", "coords": { "x": 51.9, "y": 50.4 } },
+                    { "id": "c17", "label": "BLEED AIR HEAT", "status": "OFF", "coords": { "x": 61.1, "y": 50.8 } },
+                    { "id": "c18", "label": "FUEL TANK SELECTORS", "status": "1 ON", "coords": { "x": 83.8, "y": 87.1 } },
+                    { "id": "c19", "label": "VENTILATION (P1)", "status": "OFF", "coords": { "x": 90.7, "y": 80.6 } },
+                    { "id": "c20", "label": "VENTILATION (P2)", "status": "OFF", "coords": { "x": 80.3, "y": 80.6 } },
+                    { "id": "c21", "label": "STBY FLAP MOTOR", "status": "GUARDED NORM", "coords": { "x": 85.9, "y": 71.5 } }
+                ]
+            },
+            {
+                "title": "Preliminary Cockpit Preparation",
+                "silentNotice": "REALIZAR SILENT CHECKLIST: Preliminary Cockpit Preparation",
+                "items": [
+                    { "id": "p1", "label": "BATTERY", "status": "ON", "coords": { "x": 12.5, "y": 69.6 } },
+                    { "id": "p2", "label": "AVIONICS 1 AND 2", "status": "ON", "coords": { "x": 12.0, "y": 79.0 } },
+                    { "id": "p3", "label": "GNSS/ FMS DATA BASE", "status": "CHECK", "coords": { "x": 54.9, "y": 30.0 } },
+                    { "id": "p4", "label": "BUS VOLTS", "status": "CHECK MIN 24V", "coords": { "x": 49.3, "y": 34.2 } },
+                    { "id": "p5", "label": "EXTERNAL POWER", "status": "BUS", "coords": { "x": 50.0, "y": 34.5 } },
+                    { "id": "p6", "label": "FIRE DETECT TEST", "status": "PERFORM", "coords": { "x": 25.9, "y": 44.3 } },
+                    { "id": "p7", "label": "ANNUN PANEL TEST", "status": "PERFORM", "coords": { "x": 41.7, "y": 33.2 } },
+                    { "id": "p8", "label": "FUEL SELECT OFF TEST", "status": "PERFORM", "coords": { "x": 25.9, "y": 44.3 } },
+                    { "id": "p9", "label": "EGPWS/ TAWS CHECK", "status": "PERFORM", "coords": { "x": 41.7, "y": 31.9 } },
+                    { "id": "p10", "label": "NO SMOKE/SEAT BELTS", "status": "ON", "coords": { "x": 28.2, "y": 33.2 } },
+                    { "id": "p11", "label": "ATIS", "status": "OBTAIN", "coords": { "x": 75.5, "y": 27.7 } },
+                    { "id": "p12", "label": "ALTIMETER PFD 1", "status": "SET", "coords": { "x": 75.9, "y": 30.0 } },
+                    { "id": "p13", "label": "ALTIMETER PFD 2", "status": "SET", "coords": { "x": 44.0, "y": 29.6 } },
+                    { "id": "p14", "label": "ALTIMETER STANDBY", "status": "SET", "coords": { "x": 56.5, "y": 40.4 } },
+                    { "id": "p15", "label": "DATA CARD", "status": "FILL", "coords": { "x": 17.6, "y": 77.1 } },
+                    { "id": "p16", "label": "EFB", "status": "CHECKED", "coords": { "x": 17.1, "y": 74.8 } },
+                    { "id": "p17", "label": "CLEARANCE", "status": "OBTAIN", "coords": { "x": 77.8, "y": 55.6 } },
+                    { "id": "p18", "label": "RAIM PREDICTION", "status": "PERFORM", "coords": { "x": 53.7, "y": 30.6 } },
+                    { "id": "p19", "label": "PARKING BRAKE", "status": "SET", "coords": { "x": 38.7, "y": 52.1 } },
+                    { "id": "p20", "label": "AVIONICS", "status": "AS REQUIRED", "coords": { "x": 12.5, "y": 79.0 } }
+                ]
+            }
+        ];
+
+        let state = {
+            activeStageIdx: 0,
+            currentStepIdx: 0,
+            isRecording: false, // Inicia em modo treino
+            panelImage: null,
+            calibratedData: JSON.parse(JSON.stringify(STAGES_CONFIG)),
+            gameStarted: false,
+            message: "Simulador Caravan Operacional. Carregue o painel para iniciar.",
+            showSilentNotice: false,
+            lastClickFlash: null
+        };
+
+        function render() {
+            const app = document.getElementById('app');
+            const stage = state.calibratedData[state.activeStageIdx];
+            const items = stage.items;
+
+            app.innerHTML = `
+                <!-- Top Header Navigation -->
+                <header class="bg-[#0f172a] p-4 flex justify-between items-center border-b border-slate-800 z-50 shadow-2xl">
+                    <div class="flex items-center gap-4">
+                        <div class="bg-blue-600 px-5 py-2 rounded-lg shadow-lg flex items-center border border-blue-400/30">
+                            <span class="text-white font-black text-xl tracking-tighter uppercase italic leading-none">SIMULADOR <span class="font-light not-italic text-sm ml-1 opacity-80 uppercase">Caravan</span></span>
+                        </div>
+                        <div class="h-8 w-px bg-white/10 mx-4"></div>
+                        <div class="flex gap-2">
+                            ${state.calibratedData.map((s, i) => `
+                                <button onclick="changeStage(${i})" class="px-4 py-1.5 rounded-lg text-[10px] font-bold border transition-all ${state.activeStageIdx === i ? 'bg-blue-500 border-white text-white shadow-lg' : 'bg-slate-800 border-slate-700 text-slate-400 opacity-60 hover:opacity-100'}">
+                                    ${s.title}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center gap-5">
+                        ${state.isRecording ? `
+                            <button onclick="exportConfig()" class="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg border border-blue-400/50">
+                                📋 Exportar Config
+                            </button>
+                        ` : ''}
+                        <div class="flex flex-col items-end">
+                            <span class="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1 opacity-70">${state.isRecording ? 'Calibração Ativa' : 'Modo Operacional'}</span>
+                            <button onclick="toggleMode()" class="btn-action px-5 py-2 rounded-xl text-[10px] transition-all ${state.isRecording ? 'bg-amber-600 hover:bg-amber-500' : 'bg-slate-800 hover:bg-slate-700 border border-slate-600'}">
+                                ${state.isRecording ? 'Salvar Configuração' : 'Ajustar Hotspots'}
+                            </button>
+                        </div>
+                        <div class="h-12 w-px bg-white/10 mx-1"></div>
+                        <div class="bg-black/60 px-5 py-3 rounded-2xl border border-slate-800 text-xs font-mono text-blue-400 min-w-[120px] text-center shadow-inner">
+                             ITEM ${state.currentStepIdx + 1} / ${items.length}
+                        </div>
+                    </div>
+                </header>
+
+                <div class="flex flex-1 relative overflow-hidden bg-[#020617]">
+                    <!-- Sidebar Checklist -->
+                    <aside class="w-80 bg-[#0f172a] border-r border-slate-800 flex flex-col z-40 shadow-[10px_0_30px_rgba(0,0,0,0.3)]">
+                        <div class="p-6 border-b border-white/5 bg-slate-900/40 text-center">
+                            <h2 class="text-[11px] font-black uppercase text-slate-400 tracking-[0.25em] italic leading-tight">${stage.title}</h2>
+                        </div>
+                        <div class="flex-1 overflow-y-auto p-5 space-y-2.5 checklist-scroll">
+                            ${items.map((item, idx) => `
+                                <div class="p-3.5 rounded-2xl border transition-all duration-300 relative ${idx < state.currentStepIdx ? 'bg-blue-600/10 border-blue-500/40 text-blue-300 shadow-inner' : idx === state.currentStepIdx ? 'bg-blue-600 border-blue-400 shadow-lg scale-[1.02]' : 'bg-slate-800/20 border-slate-800 opacity-30'}">
+                                    <div class="flex justify-between items-center mb-1">
+                                        <span class="text-[10px] font-bold italic uppercase tracking-tighter">${item.label}</span>
+                                        ${idx < state.currentStepIdx ? '<span class="text-blue-400 text-[11px] font-black italic">✓</span>' : ''}
+                                    </div>
+                                    <div class="text-[8px] font-mono opacity-50 uppercase italic tracking-wider">${item.status}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="p-5 bg-slate-950/80 border-t border-white/5">
+                            <div class="p-4 bg-blue-900/10 rounded-2xl border border-blue-900/30 text-[11px] text-blue-200/80 italic leading-relaxed shadow-inner text-center">
+                                "${state.message}"
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- Main View Simulator -->
+                    <main class="flex-1 relative bg-black flex flex-col items-center justify-center p-6 overflow-hidden">
+                        ${!state.panelImage ? `
+                            <div class="text-center bg-slate-900 p-20 rounded-[60px] border border-slate-800 shadow-2xl max-w-md border-b-[6px] border-b-blue-600">
+                                <h3 class="text-3xl font-black mb-6 uppercase italic tracking-tighter text-white underline decoration-blue-500 decoration-4 underline-offset-8">CARAVAN TRAINING</h3>
+                                <p class="text-slate-400 text-sm mb-10 leading-relaxed font-medium text-center text-balance">As coordenadas das etapas foram gravadas. Carregue a imagem oficial (1000047622.jpg) para iniciar a operação.</p>
+                                <input type="file" onchange="handleFileUpload(event)" class="hidden" id="fileInput">
+                                <button onclick="document.getElementById('fileInput').click()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-5 rounded-3xl transition-all uppercase text-sm tracking-widest shadow-xl shadow-blue-900/40 active:scale-95">
+                                    Carregar Painel
+                                </button>
+                                <p class="text-[10px] text-slate-600 mt-8 uppercase tracking-[0.4em] font-bold opacity-60 italic">BUILD V14 FINAL</p>
+                            </div>
+                        ` : `
+                            <div id="imageWrapper" class="${state.isRecording ? 'recording-cursor' : 'panel-container'}" onclick="handlePanelClick(event)">
+                                <img src="${state.panelImage}" class="block max-w-full max-h-full rounded-2xl shadow-2xl border-4 border-slate-800 pointer-events-none select-none" id="mainPanel">
+                                
+                                <div class="absolute inset-0 pointer-events-none">
+                                    ${state.lastClickFlash ? `
+                                        <div class="absolute border-2 border-white rounded-full click-flash" style="left: ${state.lastClickFlash.x}%; top: ${state.lastClickFlash.y}%; width: 50px; height: 50px;"></div>
+                                    ` : ''}
+
+                                    <!-- Alvo interativo -->
+                                    ${!state.isRecording && state.gameStarted && !state.showSilentNotice && items[state.currentStepIdx]?.coords ? `
+                                        <div class="absolute w-12 h-12 bg-blue-500/20 rounded-full hotspot-target border-2 border-blue-400" style="left: ${items[state.currentStepIdx].coords.x}%; top: ${items[state.currentStepIdx].coords.y}%; transform: translate(-50%, -50%)">
+                                            <div class="absolute inset-0 flex items-center justify-center">
+                                                <div class="w-1.5 h-1.5 bg-white rounded-full"></div>
+                                            </div>
+                                        </div>
+                                    ` : ''}
+                                </div>
+
+                                <div id="hand-anim" class="absolute pointer-events-none z-50 flex flex-col items-center opacity-0 scale-90" style="transform: translate(-50%, -50%)">
+                                    <div class="w-24 h-64 bg-[#0a1122] border-x border-white/5 rounded-t-[50px] shadow-2xl"></div>
+                                    <div class="w-28 h-14 bg-[#0a1122] flex flex-col justify-center gap-1.5 border-y border-white/10 p-2 shadow-lg">
+                                        <div class="stripe"></div><div class="stripe"></div><div class="stripe"></div>
+                                    </div>
+                                    <div class="w-18 h-20 bg-[#e0ac69] rounded-b-[50px] border border-[#c68642] shadow-inner"></div>
+                                </div>
+                            </div>
+                        `}
+
+                        <!-- Overlay Silent Checklist -->
+                        ${state.showSilentNotice ? `
+                            <div class="absolute inset-0 bg-black/80 backdrop-blur-xl flex items-center justify-center z-50 animate-in fade-in duration-700 p-10">
+                                <div class="bg-[#0f172a] p-14 rounded-[60px] border-4 border-blue-600 shadow-2xl text-center max-w-lg transform animate-in zoom-in slide-in-from-bottom-10 shadow-blue-900/40">
+                                    <div class="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-8 shadow-xl shadow-blue-500/40 border-4 border-white/10 text-white text-4xl font-black italic underline uppercase">OK</div>
+                                    <h4 class="text-3xl font-black italic uppercase text-white mb-3 tracking-tighter text-center leading-none">Tarefa Finalizada</h4>
+                                    <p class="text-blue-400 font-bold mb-10 text-[11px] tracking-[0.2em] uppercase italic leading-relaxed opacity-80">${stage.silentNotice}</p>
+                                    <button onclick="dismissNotice()" class="w-full bg-blue-600 hover:bg-blue-500 py-5 rounded-3xl font-black uppercase text-xs tracking-widest transition-all active:scale-95 shadow-xl border-b-4 border-blue-800">Próxima Etapa</button>
+                                </div>
+                            </div>
+                        ` : ''}
+                    </main>
+                </div>
+
+                <!-- Footer Crew -->
+                <footer class="h-44 bg-[#080d1a] border-t border-white/5 flex justify-between items-end px-24 z-50 shadow-[0_-20px_60px_rgba(0,0,0,0.9)]">
+                    <div class="flex flex-col items-center translate-y-7 group">
+                        <div class="absolute -top-12 text-[10px] font-black text-slate-600 uppercase italic tracking-widest opacity-60">Comandante</div>
+                        <div class="w-52 h-52 bg-slate-900 rounded-t-full border-x border-t border-slate-800 overflow-hidden flex flex-col items-center shadow-2xl">
+                            <div class="w-18 h-18 bg-[#ffdbac] rounded-full mt-7 border border-slate-800 shadow-md"></div>
+                            <div class="w-full h-full bg-white mt-4 flex justify-center pt-2 px-10">
+                                <div class="w-16 h-26 bg-black rounded flex flex-col justify-center gap-2.5 p-3 shadow-inner">
+                                    <div class="stripe"></div><div class="stripe"></div><div class="stripe"></div><div class="stripe"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-10 bg-black/90 px-14 py-6 rounded-[60px] border border-slate-800 flex items-center gap-14 backdrop-blur-2xl shadow-2xl ring-1 ring-white/5">
+                        <div class="text-center">
+                            <div class="text-[9px] uppercase font-black text-slate-500 tracking-[0.4em] mb-1 italic">Registro</div>
+                            <div class="text-2xl font-mono font-black text-white italic tracking-widest uppercase">PR-CON</div>
+                        </div>
+                        <div class="h-16 w-px bg-white/5"></div>
+                        <div class="text-center min-w-[220px]">
+                            <div class="text-[11px] font-black text-blue-500 uppercase italic animate-pulse tracking-[0.2em] mb-4">
+                                ${state.isRecording ? 'Ajuste de Pontos' : 'Flow Caravan'}
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 justify-center max-w-[200px]">
+                                ${items.map((it, i) => `
+                                    <div class="w-2.5 h-2.5 rounded-full transition-all duration-500 ${i < state.currentStepIdx ? 'bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,1)] scale-110' : 'bg-slate-800'}"></div>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div class="h-16 w-px bg-white/5"></div>
+                        <div class="text-center">
+                            <div class="text-[9px] uppercase font-black text-slate-500 tracking-[0.4em] mb-1 italic">Sistema</div>
+                            <div class="text-[11px] font-black text-white uppercase italic">ESTÁVEL</div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col items-center translate-y-7 group">
+                        <div class="absolute -top-12 text-[10px] font-black text-blue-500 uppercase italic tracking-widest animate-pulse">Copiloto (SIC)</div>
+                        <div class="w-52 h-52 bg-slate-900 rounded-t-full border-x border-t border-slate-800 overflow-hidden flex flex-col items-center shadow-2xl transition-all duration-500 ${state.lastClickFlash ? 'ring-4 ring-blue-500 translate-y-[-8px] bg-slate-800 shadow-blue-500/20' : ''}">
+                            <div class="w-18 h-18 bg-[#e0ac69] rounded-full mt-7 border border-slate-800 shadow-md"></div>
+                            <div class="w-full h-full bg-white mt-4 flex justify-center pt-2 px-10">
+                                <div class="w-16 h-26 bg-black rounded flex flex-col justify-center gap-3 p-3 shadow-inner">
+                                    <div class="stripe"></div><div class="stripe"></div><div class="stripe"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </footer>
+            `;
+        }
+
+        // LÓGICA DE EXECUÇÃO
+        window.handleFileUpload = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                state.panelImage = ev.target.result;
+                state.gameStarted = true;
+                state.message = "Painel pronto. Execute o checklist de cockpit.";
+                render();
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.changeStage = (idx) => {
+            state.activeStageIdx = idx;
+            state.currentStepIdx = 0;
+            state.showSilentNotice = false;
+            state.message = `Flow: ${state.calibratedData[idx].title}`;
+            render();
+        };
+
+        window.dismissNotice = () => {
+            state.showSilentNotice = false;
+            if (state.activeStageIdx < state.calibratedData.length - 1) {
+                state.activeStageIdx++;
+                state.currentStepIdx = 0;
+            } else {
+                state.gameStarted = false;
+                state.message = "Operação de Cockpit Concluída com Sucesso.";
+            }
+            render();
+        };
+
+        window.toggleMode = () => {
+            state.isRecording = !state.isRecording;
+            state.gameStarted = !state.isRecording;
+            state.currentStepIdx = 0;
+            state.showSilentNotice = false;
+            render();
+        };
+
+        window.exportConfig = () => {
+            const json = JSON.stringify(state.calibratedData, null, 2);
+            const el = document.createElement('textarea');
+            el.value = json;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+            alert("Copiado!");
+        };
+
+        window.handlePanelClick = (e) => {
+            if (!state.panelImage || state.showSilentNotice) return;
+            const wrapper = document.getElementById('imageWrapper');
+            const rect = wrapper.getBoundingClientRect();
+            
+            const x = parseFloat((((e.clientX - rect.left) / rect.width) * 100).toFixed(1));
+            const y = parseFloat((((e.clientY - rect.top) / rect.height) * 100).toFixed(1));
+
+            if (state.isRecording) {
+                const currentItems = state.calibratedData[state.activeStageIdx].items;
+                if (state.currentStepIdx < currentItems.length) {
+                    currentItems[state.currentStepIdx].coords = { x, y };
+                    state.lastClickFlash = { x, y };
+                    render();
+                    setTimeout(() => {
+                        state.lastClickFlash = null;
+                        if (state.currentStepIdx < currentItems.length - 1) {
+                            state.currentStepIdx++;
+                        }
+                        render();
+                    }, 400);
+                }
+            } else if (state.gameStarted) {
+                const currentItems = state.calibratedData[state.activeStageIdx].items;
+                const target = currentItems[state.currentStepIdx]?.coords;
+                if (!target) return;
+
+                const dist = Math.sqrt(Math.pow(x - target.x, 2) + Math.pow(y - target.y, 2));
+                if (dist < 4.8) { // Tolerância estável de toque
+                    triggerHand(x, y);
+                    state.lastClickFlash = { x, y };
+                    if (state.currentStepIdx < currentItems.length - 1) {
+                        state.currentStepIdx++;
+                    } else {
+                        state.showSilentNotice = true;
+                    }
+                } else {
+                    state.message = `Posição incorreta: ${currentItems[state.currentStepIdx].label}.`;
+                }
+                render();
+                setTimeout(() => { state.lastClickFlash = null; render(); }, 400);
+            }
+        };
+
+        function triggerHand(x, y) {
+            const hand = document.getElementById('hand-anim');
+            if (!hand) return;
+            hand.style.opacity = '1';
+            hand.style.scale = '1.1';
+            hand.style.left = x + '%';
+            hand.style.top = y + '%';
+            setTimeout(() => {
+                hand.style.opacity = '0';
+                hand.style.scale = '0.9';
+            }, 600);
+        }
+
+        render();
+    </script>
+</body>
+</html>
